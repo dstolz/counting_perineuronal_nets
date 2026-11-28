@@ -37,7 +37,7 @@ classdef Store < handle
 %                           just created from the locs (never on one loaded from a snapshot or with
 %                           journal history; a "legacy-import" journal event proves it ran).
 %                           "force": import onto an existing store too, sparing every row a person
-%                           decided (label source human/confirmed/blind, PosSource human/snap,
+%                           decided (label source human/confirmed/blind/threshold, PosSource human/snap,
 %                           merged or unmerged by a person).
 %     AutosaveDelay  2      seconds of quiet after a change before the snapshot is written
 %                           (0 or Inf: only flush()/close() write it)
@@ -175,7 +175,9 @@ classdef Store < handle
 %     DetRun [string]       locs fingerprint at the last match
 %     MatchDistUm [double]  distance of the last match, micrometers (NaN never matched)
 %     Label [string]        "" | Good | Bad | Uncertain
-%     LabelSource [string]  "" | human | confirmed | blind | auto | legacy-qc | legacy-resolver
+%     LabelSource [string]  "" | human | confirmed | blind | threshold | auto | legacy-qc |
+%                           legacy-resolver (threshold: a person's score-threshold rule, the cell not
+%                           seen one by one; see SEMANTICS)
 %     Reviewed [logical]    a person decided this row
 %     Flag [string]         "" | later | recheck
 %     Excluded [logical]    inside an exclusion region (derived and kept in step: see SEMANTICS)
@@ -188,7 +190,7 @@ classdef Store < handle
 %   ---------------------------------------------------------------------------------------------
 %   SEMANTICS
 %     Kept = State=="active" & Label=="Good" & Reviewed & ~Excluded & LabelSource in
-%            {human, confirmed, blind, legacy-qc}. Excluded cells (inside an exclusion region:
+%            {human, confirmed, blind, threshold, legacy-qc}. Excluded cells (inside an exclusion region:
 %            tissue folds, edge artifacts) are never kept: keptMask, kept(), counts().kept,
 %            counts().vanishedGood and exportFinal ('_final.csv') all leave them out; their
 %            labels are kept, so removing the region restores them.
@@ -201,8 +203,13 @@ classdef Store < handle
 %            transaction of their cause (one undo restores both); changes caused by another
 %            channel's regions (reloadRegions, open) are a structural "regions" transaction.
 %            setExcluded cannot set a state the regions contradict.
-%     setLabel sources human/confirmed/blind/legacy-* set Reviewed=true, Reviewer, ReviewedAt,
-%     and bring a stale row back (State active, same transaction): a person's label counts.
+%     setLabel sources human/confirmed/blind/threshold/legacy-* set Reviewed=true, Reviewer,
+%     ReviewedAt, and bring a stale row back (State active, same transaction): a person's label
+%     counts. Source threshold is a person's decision by a score threshold (CellCurator's Label by
+%     threshold window, curation.Threshold): the cell was not looked at one by one. It is kept like
+%     the other person sources and auto never overwrites it, but it never trains a model
+%     (curation.Export, curation.TrainingPanel, curation.AssistModel leave it out: such a label holds
+%     no information beyond the score it was cut from).
 %     Source auto may only carry Bad (setLabel(..,"Good","auto") throws curation:Store:autoNotBad),
 %     leaves Reviewed=false and State as it is, and never overwrites a label from a person
 %     (those ids are skipped).
@@ -472,9 +479,9 @@ classdef Store < handle
             "string","string","logical","string","logical","double","double","string", ...
             "string","string","string","string"]
         LABELS = ["", "Good", "Bad", "Uncertain"]
-        LABEL_SOURCES = ["human", "confirmed", "blind", "auto", "legacy-qc", "legacy-resolver"]
-        KEEP_SOURCES = ["human", "confirmed", "blind", "legacy-qc"]
-        PERSON_SOURCES = ["human", "confirmed", "blind", "legacy-qc", "legacy-resolver"]
+        LABEL_SOURCES = ["human", "confirmed", "blind", "threshold", "auto", "legacy-qc", "legacy-resolver"]
+        KEEP_SOURCES = ["human", "confirmed", "blind", "threshold", "legacy-qc"]
+        PERSON_SOURCES = ["human", "confirmed", "blind", "threshold", "legacy-qc", "legacy-resolver"]
         FLAGS = ["", "later", "recheck"]
         AUDIT_ROLES = ["", "holdout", "reject-audit", "confirm-audit", "catch"]
         POS_SOURCES = ["det", "snap", "human"]
@@ -722,7 +729,7 @@ classdef Store < handle
                 "detected|added|merged"; "active|merged|stale"; "keeper CellID, 0 none"; ...
                 "det|snap|human"; "matched to current locs"; "locs fingerprint at last match"; ...
                 "last match distance, um"; """""|Good|Bad|Uncertain"; ...
-                """""|human|confirmed|blind|auto|legacy-qc|legacy-resolver"; "a person decided"; ...
+                """""|human|confirmed|blind|threshold|auto|legacy-qc|legacy-resolver"; "a person decided"; ...
                 """""|later|recheck"; "inside an exclusion region"; "P(Good) shown when decided"; ...
                 "latest model P(Good)"; "model version"; ...
                 """""|holdout|reject-audit|confirm-audit|catch"; "who"; "when, ISO 8601"; "notes"];
@@ -746,7 +753,8 @@ classdef Store < handle
 
         function setLabel(obj, ids, label, source, ctx)
             %SETLABEL  Label cells. label: "" (clear) | Good | Bad | Uncertain (any case).
-            %   source: human (default) | confirmed | blind | auto | legacy-qc | legacy-resolver.
+            %   source: human (default) | confirmed | blind | threshold | auto | legacy-qc |
+            %   legacy-resolver.
             %   ctx (optional): ProposalP (scalar or per id), Queue, PageId, DwellMs, Reviewer.
             obj.assertWritable();
             if nargin < 4 || isempty(source), source = "human"; end
@@ -3301,7 +3309,7 @@ classdef Store < handle
             prot = false(numel(Cx.CellID), 1);
             if force
                 touched = obj.personMergeIds();
-                prot = ismember(Cx.LabelSource, ["human", "confirmed", "blind"]) ...
+                prot = ismember(Cx.LabelSource, ["human", "confirmed", "blind", "threshold"]) ...
                     | ismember(Cx.PosSource, ["human", "snap"]) | ismember(double(Cx.CellID), touched);
             end
             lopts.Protected = prot;

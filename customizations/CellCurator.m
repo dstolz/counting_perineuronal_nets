@@ -105,6 +105,20 @@ classdef CellCurator < handle
 %   cell level (curation.CropCache TileLevel: factor 1/3-3, before brightness and gamma); tiles and
 %   inspector only, the map keeps the page contrast.
 %
+%   Label by threshold (left: Label by threshold..., curation.ThresholdDialog, the rule and plan in
+%   curation.Threshold): histograms of a score (rescore, detector score, the review's P(Good), the
+%   assist model's P(Good)) over the cells of the source on screen, grouped by current label, label
+%   source or the label after the rule, as stacked counts, outlines, per-group shares or cumulative
+%   shares; one or two thresholds (typed, dragged, or suggested: Otsu, valley, two-Gaussian mixture,
+%   percentile, best split or target precision of the labels a person gave), a label (or none) per
+%   zone, and Only cells without a label or All cells (replacing labels that differ). A preview says
+%   what Apply changes and how the rule agrees with the labels a person gave by looking. Apply
+%   (applyThreshold) computes the plan again from the store as it is and writes it as ONE
+%   transaction (one Ctrl+Z) with LabelSource "threshold" (ProposalP NaN: no proposal was shown;
+%   journal Queue "threshold", PageId the rule). Audit tiles and blind labels are never changed,
+%   flagged cells only when asked. Threshold labels count as reviewed and kept (curation.Store) but
+%   never train a model (curation.Export, curation.AssistModel).
+%
 %   Rescore: cells a person added or moved have no Stage-2 score for their position. "Score
 %   edited cells" (left) and the finish checklist's "Cells waiting for a score" row run
 %   curation.RescoreRunner in the background (the scorer: the newest deployed curated scorer of the
@@ -156,6 +170,13 @@ classdef CellCurator < handle
 %     txt = app.showSubject()                    the Subject... button: what the lab database says
 %                                                about the section's subject (sex, species, project,
 %                                                tags, variables), in the status bar
+%     d = app.openThresholdDialog()              the Label by threshold... button (d: the
+%                                                curation.ThresholdDialog, whose seams set the rule and
+%                                                the histogram, apply and close)
+%     rep = app.applyThreshold(rule, sessionId)  label the source on screen by RULE (what the
+%                                                window's Apply calls; SESSIONID optional: another
+%                                                source on screen refuses); rep: Applied, Counts,
+%                                                Message, Desc
 %     d = app.openMarkerDialog()                 the Markers... button (d: the curation.MarkerDialog,
 %                                                whose seams set colors and symbols, ok, cancel)
 %     app.applyMarkerStyles(S, keep)             draw the map with markers S; KEEP (default true)
@@ -166,7 +187,8 @@ classdef CellCurator < handle
 %   HoverTile, InspectedTile, Selection, LastTimings, CenterView, Map, Locator, MapTool,
 %   MapSelection, MapTask, PairList, PairIndex, Lasso, SelectedRegion, SweepFieldUm,
 %   Assist (the curation.AssistRunner, [] when off), AuditReport, Rescorer, Training, MarkerStyle
-%   (the map's markers), MarkerDialog (the open markers window, [] when none), Counters
+%   (the map's markers), MarkerDialog (the open markers window, [] when none), ThresholdDialog (the
+%   open Label by threshold window, [] when none), Counters
 %   (LocatorUpdates: refreshes of the locator; ModelApplies: predictions applied; HoldoutApplied:
 %   holdout roles set; RescoreApplies; IgnoredEnter: keyboard confirms refused by the guard;
 %   OrphanRolesCleared).
@@ -264,6 +286,7 @@ classdef CellCurator < handle
         Training = []                      % curation.TrainingPanel of the Training tab
         MarkerStyle struct = struct()      % the map's markers (curation.MapMarkers), from the settings
         MarkerDialog = []                  % the open curation.MarkerDialog ([] when none)
+        ThresholdDialog = []               % the open curation.ThresholdDialog ([] when none)
         Counters struct = struct('LocatorUpdates', 0, 'MapLoads', 0, 'ModelApplies', 0, 'HoldoutApplied', 0, ...
             'RescoreApplies', 0, 'IgnoredEnter', 0, 'OrphanRolesCleared', 0)
     end
@@ -331,6 +354,7 @@ classdef CellCurator < handle
         RescoreModels struct = struct()    % per kind: the scorer (cached a few seconds)
         MarkerSaved struct = struct()      % the markers last kept (OK): what the settings store,
                                            % while MarkerStyle may show a preview of the dialog
+        ThresholdRule = []                 % the rule the threshold window last closed with (this session)
     end
 
     %% ======================================================================== construction
@@ -928,6 +952,7 @@ classdef CellCurator < handle
             obj.stopWarmUp();
             try obj.stopAssist(); catch, end
             try obj.closeMarkerDialog(); catch, end
+            try obj.closeThresholdDialog(); catch, end
             try obj.saveSettings(); catch, end
             try
                 if ~isempty(obj.Rescorer) && isvalid(obj.Rescorer), delete(obj.Rescorer); end
@@ -1069,8 +1094,8 @@ classdef CellCurator < handle
 
         function buildLeft(obj, body)
             U = @curation.UiText.label;
-            L = uigridlayout(body, [19 1], 'Padding', [2 2 2 2], 'RowSpacing', 4, 'ColumnWidth', {'1x'});
-            L.RowHeight = {20, 176, 34, 22, 16, 10, 16, 10, 16, 10, 48, 20, 58, 30, 30, 26, 26, 22, '1x'};
+            L = uigridlayout(body, [20 1], 'Padding', [2 2 2 2], 'RowSpacing', 4, 'ColumnWidth', {'1x'});
+            L.RowHeight = {20, 176, 34, 22, 16, 10, 16, 10, 16, 10, 48, 20, 58, 30, 30, 26, 26, 26, 22, '1x'};
             L.Layout.Row = 1;
             L.Layout.Column = 1;
             h = uilabel(L, 'Text', U('queuesHead'), 'FontWeight', 'bold');
@@ -1124,11 +1149,15 @@ classdef CellCurator < handle
                 'Enable', 'off', 'ButtonPushedFcn', @(~, ~) obj.uiCall(@() obj.requestRescore()));
             obj.UI.RescoreButton.Layout.Row = 17;
             CellToolkit.setTooltip(obj.UI.RescoreButton, obj.rescoreTip('rescoreEdited', CellCurator.WhyNoSource));
+            obj.UI.ThresholdButton = uibutton(L, 'Text', U('threshold'), 'Tag', 'btn:threshold', ...
+                'Enable', 'off', 'ButtonPushedFcn', @(~, ~) obj.uiCall(@() obj.openThresholdDialog(), false));
+            obj.UI.ThresholdButton.Layout.Row = 18;
+            CellToolkit.setTooltip(obj.UI.ThresholdButton, curation.UiText.disabled('threshold', CellCurator.WhyNoSource));
             h = uilabel(L, 'Text', U('sectionsHead'), 'FontWeight', 'bold');
-            h.Layout.Row = 18;
+            h.Layout.Row = 19;
             obj.UI.Sections = uilistbox(L, 'Items', {U('noSection')}, 'ItemsData', {0}, 'Value', 0, ...
                 'Tag', 'lb:sections', 'ValueChangedFcn', @(s, ~) obj.uiCall(@() obj.onDatasetChosen(s.Value)));
-            obj.UI.Sections.Layout.Row = 19;
+            obj.UI.Sections.Layout.Row = 20;
             CellToolkit.setTooltip(obj.UI.Sections, curation.UiText.tip('sections'));
             obj.refreshAssistPanel();
         end
@@ -3373,6 +3402,7 @@ classdef CellCurator < handle
 
         function refreshPanels(obj)
             %REFRESHPANELS  Queue counts, progress, pace, sections, undo state: after page changes.
+            obj.refreshThresholdDialog();
             sess = obj.Session;
             M = @curation.UiText.msg;
             F = @CellCurator.fmtInt;
@@ -3587,6 +3617,7 @@ classdef CellCurator < handle
                 obj.setEnable(obj.UI.ToolButtons(i), on, T(names(i)), Dz(names(i), why));
             end
             obj.setEnable(obj.UI.FitMap, open, T('fitMap'), Dz('fitMap', CellCurator.WhyNoSource));
+            obj.setEnable(obj.UI.ThresholdButton, ~ro, T('threshold'), Dz('threshold', why));
         end
 
         function setEnable(~, h, on, tipOn, tipOff)
@@ -4412,6 +4443,173 @@ classdef CellCurator < handle
                 if strlength(string(rec.reason)) > 0
                     obj.setStatus(sprintf('%s %s', char(obj.StatusText), char(string(rec.reason))));
                 end
+            catch ME
+                obj.reportError(ME);
+            end
+        end
+    end
+
+    %% ======================================================================== label by threshold
+    methods
+        function d = openThresholdDialog(obj)
+            %OPENTHRESHOLDDIALOG  The Label by threshold... button: the threshold window
+            %   (curation.ThresholdDialog; the open one is brought to the front and reads the source
+            %   again). It shows the source on screen and follows it; nothing is labeled until its
+            %   Apply (applyThreshold).
+            d = obj.ThresholdDialog;
+            if ~isempty(d) && isvalid(d)
+                figure(d.Figure);
+                d.refresh(true);
+                return
+            end
+            d = curation.ThresholdDialog('DataFcn', @() obj.thresholdData(), ...
+                'ApplyFcn', @(r, id) obj.applyThreshold(r, id), ...
+                'CloseFcn', @(r) obj.thresholdDialogClosed(r), ...
+                'Rule', obj.ThresholdRule, 'Near', obj.Figure, 'Visible', obj.Options.Visible);
+            obj.ThresholdDialog = d;
+        end
+
+        function rep = applyThreshold(obj, rule, sessionId)
+            %APPLYTHRESHOLD  Label the cells of the source on screen by RULE (curation.Threshold):
+            %   the plan is computed from the store as it is now and written as ONE transaction
+            %   (one undo step) with LabelSource "threshold", ProposalP NaN (no proposal was shown)
+            %   and the rule as the journal context (Queue "threshold", PageId the rule's text).
+            %   SESSIONID (optional): the session the rule was made on; when another source is on
+            %   screen nothing is labeled. rep: Applied, Counts (curation.Threshold.plan Counts),
+            %   Message (also in the status bar), Desc (the rule's text).
+            M = @curation.UiText.msg;
+            F = @CellCurator.fmtInt;
+            rep = struct('Applied', false, 'Counts', struct(), 'Message', '', 'Desc', '');
+            if obj.Closed, return; end
+            obj.endDrag();
+            if isempty(obj.Store) || ~isvalid(obj.Store) || isempty(obj.Session)
+                rep.Message = M('thrNoSource');
+                obj.setStatus(rep.Message);
+                return
+            end
+            if nargin >= 3 && strlength(string(sessionId)) > 0 && string(sessionId) ~= obj.Session.Id
+                rep.Message = M('thrOtherSource', char(obj.thresholdTitle()));
+                obj.setStatus(rep.Message);
+                return
+            end
+            if ~obj.canEdit()
+                rep.Message = obj.StatusText;          % canEdit said why (read-only)
+                return
+            end
+            st = obj.Store;
+            rule = curation.Threshold.validate(rule);
+            T = CellCurator.queueTable(st);
+            v = curation.Threshold.values(T, rule.Score, obj.SourceKey);
+            P = curation.Threshold.plan(T, v, rule);
+            rep.Desc = P.Desc;
+            rep.Counts = P.Counts;
+            n = P.Counts.Changes;
+            if n == 0
+                rep.Message = M('thrNothing');
+                obj.setStatus(rep.Message);
+                return
+            end
+            ctx = struct('ProposalP', NaN, 'Queue', "threshold", 'PageId', string(P.Desc));
+            try
+                st.beginBatch(M('txnThreshold', CellCurator.cellsText(n), P.Desc));
+                try
+                    for lab = ["Good" "Bad" "Uncertain"]
+                        ids = P.Ids.(char(lab));
+                        if ~isempty(ids)
+                            st.setLabel(ids, lab, curation.Threshold.SOURCE, ctx);
+                        end
+                    end
+                    obj.checkComplete();        % a complete source whose kept cells changed
+                catch ME
+                    st.cancelBatch();
+                    rethrow(ME);
+                end
+                st.endBatch();
+            catch ME
+                obj.reportError(ME);            % e.g. another session took the source
+                rep.Message = M('thrApplyFailed', ME.message);
+                return
+            end
+            rep.Applied = true;
+            % the screen follows: tiles on the page, the empty queue, the panels and the next page
+            ids = [P.Ids.Good; P.Ids.Bad; P.Ids.Uncertain];
+            obj.NextPage = [];
+            obj.FinishCache = [];
+            if obj.CenterView == "gallery"
+                if obj.isTilePage()
+                    onPage = ismember(obj.Page.Ids, ids);
+                    if any(onPage), obj.refreshTiles(find(onPage)); end
+                elseif obj.Page.Kind == "empty"
+                    obj.showQueue(obj.QueueName);
+                end
+            else
+                obj.GalleryStale = true;
+            end
+            obj.updateContext();
+            obj.schedule(["inspector" "undo" "panels" "prefetch" "assist"]);
+            if ~isempty(obj.Training), obj.Training.invalidate(); end
+            c = P.Counts;
+            rep.Message = M('thrApplied', CellCurator.cellsText(n), F(c.Good), F(c.Bad), F(c.Uncertain), P.Desc);
+            obj.setStatus(rep.Message);
+        end
+    end
+
+    methods (Access = private)
+        function D = thresholdData(obj)
+            %THRESHOLDDATA  What the threshold window shows (its DataFcn): the source on screen.
+            D = struct('Ok', false, 'Why', curation.UiText.msg('thrNoSource'), 'Id', "", 'Title', "", ...
+                'Key', "", 'T', table(), 'Signature', []);
+            st = obj.Store;
+            if obj.Closed || isempty(st) || ~isvalid(st) || isempty(obj.Session), return; end
+            T = CellCurator.queueTable(st);
+            D.Id = string(obj.Session.Id);
+            D.Title = obj.thresholdTitle();
+            D.Key = string(obj.SourceKey);
+            D.T = T;
+            mp = T.ModelP(isfinite(T.ModelP));
+            rs = T.rescore(isfinite(T.rescore));
+            D.Signature = [double(st.Meta.Revision), height(T), numel(mp), sum(mp), numel(rs), sum(rs), ...
+                double(st.ReadOnly)];
+            if st.ReadOnly
+                w = obj.readOnlyWhy();
+                D.Why = [upper(w(1)) w(2:end)];
+                return
+            end
+            D.Ok = true;
+            D.Why = '';
+        end
+
+        function t = thresholdTitle(obj)
+            t = string(obj.SourceKey);
+            if obj.DatasetIndex >= 1 && obj.DatasetIndex <= numel(obj.Datasets)
+                t = string(obj.Datasets(obj.DatasetIndex).Base) + curation.UiText.SEP + t;
+            end
+        end
+
+        function thresholdDialogClosed(obj, rule)
+            obj.ThresholdDialog = [];
+            obj.ThresholdRule = rule;
+        end
+
+        function closeThresholdDialog(obj)
+            %CLOSETHRESHOLDDIALOG  (closing the window) Drop the threshold window; nothing is labeled.
+            d = obj.ThresholdDialog;
+            obj.ThresholdDialog = [];
+            if ~isempty(d) && isvalid(d)
+                d.CloseFcn = [];
+                d.ApplyFcn = [];
+                d.DataFcn = [];
+                delete(d);
+            end
+        end
+
+        function refreshThresholdDialog(obj)
+            %REFRESHTHRESHOLDDIALOG  (idle) The open threshold window follows the source: it reads it
+            %   again and redraws only when something it shows changed.
+            d = obj.ThresholdDialog;
+            if isempty(d) || ~isvalid(d), return; end
+            try
+                d.refresh(false);
             catch ME
                 obj.reportError(ME);
             end

@@ -665,9 +665,11 @@ classdef TrainingPanel < handle
         end
 
         function m = trainMask(C)
-            %TRAINMASK  The rows the scorer export takes: active, reviewed, a person's label source,
-            %   a label, not excluded, not audit evidence (curation.Audit.EXCLUDE_ROLES), not flagged.
+            %TRAINMASK  The rows the scorer export takes: active, reviewed, a person's label source
+            %   (not threshold: curation.Export never trains on it), a label, not excluded, not audit
+            %   evidence (curation.Audit.EXCLUDE_ROLES), not flagged.
             m = C.State == "active" & logical(C.Reviewed) & ismember(C.LabelSource, curation.Store.KEEP_SOURCES) & ...
+                C.LabelSource ~= "threshold" & ...
                 ismember(C.Label, ["Good" "Bad" "Uncertain"]) & ~logical(C.Excluded) & ...
                 ~ismember(C.AuditRole, curation.Audit.EXCLUDE_ROLES) & C.Flag == "";
         end

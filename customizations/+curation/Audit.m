@@ -106,7 +106,9 @@ classdef Audit
 %     plus the tables Reviewers, BySection, ConfirmByBand):
 %     COUNTS  Sources Sections Candidates (active rows) Reviewed Kept Good Bad Uncertain
 %       Confirmed (bulk, LabelSource confirmed) HumanDecided (one by one: human, blind, legacy)
-%       Blind (of those, decided blind) AutoRejected ToReview.
+%       Blind (of those, decided blind) Threshold (labeled by a person's score-threshold rule,
+%       LabelSource threshold; counted in Reviewed and Kept, not in HumanDecided) AutoRejected
+%       ToReview.
 %     REVIEWER CONSISTENCY (confirm audit; blind labels only)  ConfirmAuditN (judged blind, with
 %       the label they were confirmed with known: PriorLabel, recovered from the journal by
 %       curation.ProjectIndex), ConfirmAuditDisagree (blind label differs), ConfirmAuditRate/Lo/Hi
@@ -139,8 +141,8 @@ classdef Audit
 %   See also curation.AssistModel, curation.ProjectIndex, curation.Queues, curation.Store.
 
     properties (Constant)
-        PERSON_SOURCES = ["human", "confirmed", "blind", "legacy-qc", "legacy-resolver"]
-        KEEP_SOURCES = ["human", "confirmed", "blind", "legacy-qc"]
+        PERSON_SOURCES = ["human", "confirmed", "blind", "threshold", "legacy-qc", "legacy-resolver"]
+        KEEP_SOURCES = ["human", "confirmed", "blind", "threshold", "legacy-qc"]
         % random samples of the candidates (admissible evidence); confirm-audit, catch tiles and
         % blind re-asks are chosen by label or by disagreement and measure the reviewer only
         RANDOM_ROLES = ["holdout" "reject-audit"]
@@ -462,7 +464,7 @@ classdef Audit
 
         function mask = autoRejectMask(T, p, tau)
             %AUTOREJECTMASK  Rows auto-reject may label Bad: active, not reviewed, no label from a
-            %   person (LabelSource not human/confirmed/blind/legacy-*), Label "" or already auto
+            %   person (LabelSource not human/confirmed/blind/threshold/legacy-*), Label "" or already auto
             %   Bad, no audit role, not excluded, finite p < tau. tau NaN -> none.
             %   EXPERIMENTAL: not used by CellCurator. The pooled bound behind tau does not control
             %   losses per section or per experimental group (an independent simulation found a
@@ -794,6 +796,10 @@ classdef Audit
                     name, nn(s.Candidates, "candidate", "candidates"), nn(s.Sources, "source", "sources"), ...
                     nn(s.Sections, "section", "sections"), f(s.Reviewed), f(s.Kept), ...
                     f(s.HumanDecided), f(s.Blind), f(s.Confirmed), nn(s.ToReview, "remains", "remain")));
+                if isfield(s, 'Threshold') && s.Threshold > 0
+                    t = t + sprintf([' %s of the reviewed cells were labeled by a score threshold ' ...
+                        '(Label by threshold), not seen one by one.'], f(s.Threshold));
+                end
                 % reviewer consistency
                 if s.ConfirmAuditN > 0
                     t = t + sprintf([' Reviewer consistency: of %s tiles first confirmed by default and later shown again blind, ' ...
@@ -896,6 +902,7 @@ classdef Audit
             s.Confirmed = nnz(act & rev & src == "confirmed");
             s.HumanDecided = nnz(act & rev & ismember(src, ["human" "blind" "legacy-qc" "legacy-resolver"]));
             s.Blind = nnz(act & rev & src == "blind");
+            s.Threshold = nnz(act & rev & src == "threshold");
             s.AutoRejected = nnz(auto);
             s.ToReview = nnz(act & ~rev & ~auto & ~exc);
 

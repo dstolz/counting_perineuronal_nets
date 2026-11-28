@@ -32,6 +32,7 @@ CellDatasetManager --Curate...--> CellCurator(parentDir)
          ChangeSet, Hash)  |                            BlindTiles, Audit       (assist, audit)
                            +-- curation.RescoreRunner --> Rescore --> score.py   (edited cells)
                            +-- curation.TrainingPanel --> Export, Trainer --> train_score.py / train.py
+                           +-- curation.ThresholdDialog --> Threshold       (label by threshold)
                            +-- celldb.recordCuration / addLamp                   (lab database)
 ```
 
@@ -99,7 +100,7 @@ hand), `class`, `score`, `rescore`, `RescoreSource`, `imgName`, `thr`, `Origin`
 (`detected | added | merged`), `State` (`active | merged | stale`), `MergedInto`,
 `PosSource` (`det | snap | human`), `InLocs`, `DetRun`, `MatchDistUm`, `Label`
 (`"" | Good | Bad | Uncertain`), `LabelSource` (`"" | human | confirmed | blind |
-auto | legacy-qc | legacy-resolver`), `Reviewed`, `Flag` (`"" | later | recheck`),
+threshold | auto | legacy-qc | legacy-resolver`), `Reviewed`, `Flag` (`"" | later | recheck`),
 `Excluded`, `ProposalP`, `ModelP`, `ModelVersion`, `AuditRole` (`"" | holdout |
 reject-audit | confirm-audit | catch`), `Reviewer`, `ReviewedAt`, `Notes`.
 
@@ -115,9 +116,15 @@ value at the detector position), a scoring model's folder name, or `""` (pending
 ### The kept rule
 
 **Kept** = `State == "active"` and `Label == "Good"` and `Reviewed` and not
-`Excluded` and `LabelSource` in `{human, confirmed, blind, legacy-qc}`.
+`Excluded` and `LabelSource` in `{human, confirmed, blind, threshold, legacy-qc}`.
 `keptMask`, `kept()`, `counts().kept`, `counts().vanishedGood` and `exportFinal`
-all use it. `Uncertain` is not kept. `auto` can only ever be `Bad`
+all use it. `threshold` is a person's bulk decision by a score rule (*Label by
+threshold*, `curation.Threshold`): it counts as reviewed and kept, `auto` never
+overwrites it, and a reconcile treats it like any person's label, but **no model
+trains on it**: `Export.stage2Rows` leaves it out ("threshold label"),
+`Export.stage1Rows` paints it out ("threshold label (painted)"), the observation
+table leaves it out, `TrainingPanel.trainMask` and `AssistModel.trainingMask`
+exclude it. `Uncertain` is not kept. `auto` can only ever be `Bad`
 (`setLabel(..,"Good","auto")` throws `curation:Store:autoNotBad`). A duplicate's
 loser is `State = "merged"`, never `Bad`, so a merge cannot become a negative
 training example.
@@ -213,6 +220,8 @@ fit, a refused reconcile. A missing snapshot with history throws
 | `MapView` | The whole section as one image and one scatter per marker style (`setMarkerStyles`; every layer's rows line up with `Ids`, NaN where a point is in another layer); regions, reference strip, sweep fields, lasso |
 | `MapMarkers` | The map's markers: color, symbol and fill per cell state (to review, Good, Bad, Uncertain, flagged), defaults, validation of saved settings, the state-to-marker rule, legend swatches |
 | `MarkerDialog` | The *Markers…* window: live preview, OK keeps (saved in `CellCurator`'s settings as `MarkerStyles`), Cancel goes back |
+| `Threshold` | Label by threshold, pure: scores (`values`), the rule (`rule`, `validate`, `describe`, zones `v < Lo`, `Lo <= v < Hi`, `v >= Hi`), the plan (which cells get which label and why the others are left: no value, audit tile or blind label, flagged, zone left, a person's label in *unlabeled* mode, same label), agreement with labels a person gave by looking (Clopper-Pearson), suggestions (Otsu, valley, two-Gaussian EM, percentile, Youden, target precision), histogram edges and groups |
+| `ThresholdDialog` | The *Label by threshold…* window: rule controls, histogram (`uiaxes`; group by label / source / result / none; stacked, outlines, per-group share, cumulative; draggable lines), preview, Apply through `CellCurator.applyThreshold` (plan recomputed from the live store, one batch, `LabelSource` `threshold`, `ProposalP` NaN, journal `Queue` `threshold` and `PageId` the rule) |
 | `Queues` | Review and list queues cut into homogeneous pages; blind-tile interleaving |
 | `Proposals` | P(Good): cold start `sigmoid(rescore - c4)` (c4 = −0.170 PNN, −0.401 PV), else `score`; the model's `ModelP` when there is one |
 | `DisplayDefaults` | A source's default brightness and gamma from its cells' crops |
@@ -582,10 +591,11 @@ State these honestly to users and reviewers.
 8. No GUI for `Rebuild` or `Force`; both are `curation.Store.open` options.
 9. The `catch` audit role (known non-cells shown blind) and the auto-reject
    functions in `curation.Audit` exist but the app never draws or uses them.
-10. What the removed legacy tools had and Curator does not: the QC tool's
-    score-threshold classification, histogram, sorting and filtering, custom categories
-    (imported as flags), and the Resolver's choice of which duplicate survives (Curator
-    keeps the higher-scored).
+10. What the removed legacy tools had and Curator does not: the QC tool's sorting
+    and filtering, custom categories (imported as flags), and the Resolver's choice of
+    which duplicate survives (Curator keeps the higher-scored). The QC tool's
+    score-threshold classification and histogram are back as *Label by threshold*
+    (2026-11-28).
 11. Feature computation needs the images already read: thread workers cannot read
     TIFFs, so a labeled source that is not open gets its features in idle time.
 12. The Dataset Manager's list is rebuilt by a full scan (about 85 ms per section on
@@ -594,6 +604,14 @@ State these honestly to users and reviewers.
 13. The Dataset Manager cannot make the lab database record of a source itself: a
     record is made by Cell Curator at **Mark source complete**. A source completed
     before records existed shows `not recorded` until it is marked complete again.
+14. **Threshold labels are not audited.** The confirm audit draws only from labels
+    confirmed on pages, so no blind tile measures how often a threshold label is
+    wrong. The window's agreement figure uses the labels a person already gave, which
+    lean toward the proposal (the same scores); its blind-only figure is unbiased but
+    usually small. `_final.csv` does not say which kept cells came from a threshold
+    (the snapshot's `LabelSource` does). The Stage-1 export's painting of threshold
+    labels has no dedicated test (Stage 2 and the observation table do, in
+    `tExportStage2`).
 
 ---
 
@@ -618,6 +636,13 @@ State these honestly to users and reviewers.
   confirm. Bulk confirmation invites automation bias, so Enter needs a release and
   0.3 s on screen, and audit tiles (no proposal, explicit key) measure what bulk
   confirmation lets through.
+- **Label by threshold is a person's decision, recorded as such** (2026-11-28,
+  asked for by the lab; it brings back the old QC tool's threshold classification).
+  It does not undo the decision above: nothing is labeled without a person setting
+  the rule and pressing Apply, the labels carry their own `LabelSource` so they can
+  always be told apart, audit tiles and blind labels are never changed, and they
+  never train a model (a label cut from a score holds no information beyond the
+  score, and training the scorer on its own threshold is circular).
 - **Holdout and confirm-audit evidence only for accuracy figures.** Labels given
   with a proposal in view are never used to report accuracy.
 - **Regions in the dataset JSON.** An exclusion region applies to every channel of

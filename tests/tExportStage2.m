@@ -8,7 +8,8 @@ classdef tExportStage2 < matlab.unittest.TestCase
     %     - a patch fetched for a known true cell has that cell's blob where the coordinate
     %       convention puts it (to 2 px); a deliberately transposed export fails the same check;
     %     - no holdout, catch, excluded (also by a region the other channel drew), merged, auto,
-    %       legacy-resolver or flagged row is present; an animal never straddles train and
+    %       legacy-resolver, threshold or flagged row is present (threshold labels are not in the
+    %       observation table either); an animal never straddles train and
     %       validation; the left-out counts per rule are what the labeling implies;
     %     - one animal needs AllowSameValidation; too few labels per class refuses; Overwrite.
     %   The project builder (makeProject) and the inspector call are static methods shared with
@@ -152,14 +153,15 @@ classdef tExportStage2 < matlab.unittest.TestCase
             T = tc.Index.table("pv");
             want = 0;
             for k = 1:size(tExportStage2.LAYOUT, 1)
-                % reviewed, active, labeled, not excluded (by flag or by the JSON regions)
+                % reviewed, active, labeled, not excluded (by flag or by the JSON regions), not a
+                % threshold label
                 R = T(T.Base == tExportStage2.LAYOUT(k, 2) + "_proj", :);
                 js = fullfile(tc.Parent, tExportStage2.LAYOUT(k, 1), tExportStage2.LAYOUT(k, 2) + "_proj.curation.json");
                 J = jsondecode(fileread(js));
                 regs = curation.Regions.normalize(J.regions);
                 ex = R.Excluded;
                 if ~isempty(regs), ex = ex | curation.Regions.excluded(regs, [R.X R.Y], "PV2"); end
-                want = want + nnz(R.State == "active" & R.Reviewed & R.Label ~= "" & ~ex);
+                want = want + nnz(R.State == "active" & R.Reviewed & R.Label ~= "" & ~ex & R.LabelSource ~= "threshold");
             end
             tc.verifyEqual(height(O), want);
             tc.verifyEqual(sum(r.Counts.Total), want);
@@ -184,6 +186,7 @@ classdef tExportStage2 < matlab.unittest.TestCase
             tc.verifyFalse(any(R.Excluded), 'excluded row exported');
             tc.verifyFalse(any(R.State ~= "active"), 'merged or stale row exported');
             tc.verifyFalse(any(ismember(R.LabelSource, ["auto" "legacy-resolver"])), 'auto / legacy-resolver label exported');
+            tc.verifyFalse(any(R.LabelSource == "threshold"), 'threshold label exported');
             tc.verifyFalse(any(R.Flag ~= ""), 'flagged row exported');
             tc.verifyTrue(all(R.Reviewed));
             % the row the OTHER channel's image-scope region covers (its own snapshot says not excluded)
@@ -202,6 +205,7 @@ classdef tExportStage2 < matlab.unittest.TestCase
             tc.verifyEqual(got("inside an exclusion region"), n + 1, 'one per section + the cross-channel one');
             tc.verifyEqual(got("auto label"), 3 * n);
             tc.verifyEqual(got("legacy-resolver label"), n);
+            tc.verifyEqual(got("threshold label"), 3 * n);
             tc.verifyEqual(got("merged duplicate"), n);
             tc.verifyEqual(got("flagged"), n);
             tc.verifyEqual(sum(r.Counts.Good), (16 + 5 + 1) * n - 1);
@@ -274,7 +278,7 @@ classdef tExportStage2 < matlab.unittest.TestCase
             g = t.PV2.dupGroups{1};
             plan = struct('G', tp(1:16), 'U', tp(17:19), 'C', tp(20:24), 'HG', tp(25:26), 'EX', tp(27), ...
                 'FL', tp(28), 'B', fp(1:12), 'HB', fp(13), 'CA', fp(14), 'AU', fp(15:17), 'LR', fp(18), ...
-                'dup', g, 'crossId', NaN);
+                'TH', tp(29:30), 'THB', fp(19), 'dup', g, 'crossId', NaN);
             s.setLabel(plan.G, "Good", "human");
             s.setLabel(plan.U, "Uncertain", "human");
             s.setLabel(plan.C, "Good", "confirmed");
@@ -286,6 +290,8 @@ classdef tExportStage2 < matlab.unittest.TestCase
             s.setAuditRole(plan.CA, "catch"); s.setLabel(plan.CA, "Bad", "blind");
             s.setLabel(plan.AU, "Bad", "auto");
             s.setLabel(plan.LR, "Bad", "legacy-resolver");
+            s.setLabel(plan.TH, "Good", "threshold");         % a person's score threshold: never trains
+            s.setLabel(plan.THB, "Bad", "threshold");
             s.setLabel(g, "Good", "human");
             s.mergeCells(g, g(1));
             xy = t.PV2.locs{plan.EX, {'X', 'Y'}};
