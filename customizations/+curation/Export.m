@@ -38,12 +38,14 @@ classdef Export
 %   trained on (agreement = their sum): Good -> 7, Uncertain -> opts.UncertainLevel (default 4),
 %   Bad -> 0. So shipped weights fine-tune directly and rescore keeps its scale.
 %   A row is exported when it is: State active; Reviewed; LabelSource human, confirmed, blind or
-%   legacy-qc; Label Good, Bad or Uncertain; not Excluded (by the store's flag or by the current
+%   legacy-qc (never threshold: a label cut from a score is not a person's look at the cell, and
+%   training the scorer on its own threshold is circular); Label Good, Bad or Uncertain; not Excluded (by the store's flag or by the current
 %   regions of the curation JSON); not in curation.Audit.exportExclusionMask (holdout,
 %   reject-audit and catch rows never train any model); no Flag (unless opts.IncludeFlagged);
 %   inside the model image. Everything else is left out and counted per rule, first rule that
 %   applies: "merged duplicate", "stale", "audit evidence (holdout/reject-audit/catch)",
-%   "inside an exclusion region", "auto label", "legacy-resolver label", "not reviewed",
+%   "inside an exclusion region", "auto label", "legacy-resolver label", "threshold label",
+%   "not reviewed",
 %   "no label", "flagged", "other label source", "outside the model image".
 %   SPLIT by animal (curation.ProjectIndex.animalId): an animal's sections all go to train or all
 %   to validation. opts.ValidationAnimals names them; otherwise animals are drawn in a seeded
@@ -76,7 +78,8 @@ classdef Export
 %   Only sources whose store says Complete AND SweepDone are exported: FasterRCNN treats every
 %   unannotated pixel as background, so a section with unreviewed cells or an unswept area would
 %   teach it that missed cells are background. Positives: active, Reviewed, person label source
-%   (as Stage 2), not excluded, not audit evidence, no Flag, Label Good, and Uncertain when
+%   (as Stage 2, so never threshold), not excluded, not audit evidence, no Flag, Label Good, and
+%   Uncertain when
 %   opts.UncertainIsCell (default true); at X_full * resize, Y_full * resize, unrounded. Bad and
 %   unreviewed rows (and auto Bad) are background: nothing is written for them.
 %   PAINTED OUT (set to 0 in the exported image). Training has no ignore mechanism: an area can
@@ -84,7 +87,8 @@ classdef Export
 %   "image" or the source key; tissue folds, edge artifacts: their cells are neither positive nor
 %   background), and a disk of opts.IgnoreRadiusUm (12 um) around every active row that may not
 %   be a positive or background: audit evidence (any label), labels from a non-person source
-%   other than auto Bad (legacy-resolver), flagged rows with a Good/Uncertain label, and
+%   other than auto Bad (legacy-resolver), threshold labels (any label: no person saw the cell),
+%   flagged rows with a Good/Uncertain label, and
 %   Uncertain rows when ~UncertainIsCell. A positive whose center pixel is painted is dropped
 %   (counted). An image is skipped when either half (the train-half1/half2 splits alternate left
 %   and right halves per image) has no positive (the validation loop indexes every image's
@@ -97,7 +101,8 @@ classdef Export
 %   OBSERVATIONS (curation.Export.observations): one CSV with the columns of the removed
 %   CellQualityControl app's observation export, ObservationID, ImagePath, TiffPageNumber, PageAlias, X, Y, Score, Rescore,
 %   CropHeight, CropWidth, Classification: every active, Reviewed row with a label, not excluded
-%   (audit rows included: they are valid observations). ObservationID = md5 of
+%   (audit rows included: they are valid observations), except threshold labels ("threshold
+%   label": the file has no label source column, so they would read as a person's). ObservationID = md5 of
 %   "<ImagePath>|<PageAlias>|%.15g X|%.15g Y" as the legacy export; PageAlias = the channel name
 %   of the source key ("ECM" for "ECM1"); X, Y full-resolution; Crop* = opts.CropSize (64).
 %   opts: Kind ("" = all kinds), Sections, CropSize 64, Overwrite false.
@@ -434,7 +439,9 @@ classdef Export
                     why(~act) = "not active (merged or stale)";
                     why(act & exc) = "inside an exclusion region";
                     why(act & ~exc & ~lab) = "not reviewed";
-                    keep = act & ~exc & lab;
+                    thr = R.LabelSource == "threshold";
+                    why(act & ~exc & lab & thr) = "threshold label";
+                    keep = act & ~exc & lab & ~thr;
                     r = curation.Export.tally(r, s, why(~keep));
                     if ~any(keep), continue; end
                     R = R(keep, :);
@@ -642,6 +649,7 @@ classdef Export
                 exc,                                          "inside an exclusion region"; ...
                 src == "auto",                                "auto label"; ...
                 src == "legacy-resolver",                     "legacy-resolver label"; ...
+                src == "threshold",                           "threshold label"; ...
                 ~R.Reviewed,                                  "not reviewed"; ...
                 ~ismember(R.Label, ["Good" "Bad" "Uncertain"]), "no label"; ...
                 R.Flag ~= "" & ~includeFlagged,               "flagged"; ...
@@ -661,7 +669,8 @@ classdef Export
             act = R.State == "active";
             audit = curation.Audit.exportExclusionMask(R);
             exc = curation.Export.excludedNow(R, J, key);
-            person = ismember(R.LabelSource, curation.Store.KEEP_SOURCES) & R.Reviewed;
+            thr = R.LabelSource == "threshold";      % never a positive nor background (painted)
+            person = ismember(R.LabelSource, curation.Store.KEEP_SOURCES) & ~thr & R.Reviewed;
             cellLike = R.Label == "Good" | (R.Label == "Uncertain" & uncertainIsCell);
             why(~act & R.State == "merged") = "merged duplicate";
             why(~act & why == "") = "stale";
@@ -669,6 +678,8 @@ classdef Export
             free = act & ~exc;
             why(free & audit) = "audit evidence (painted)";
             free = free & ~audit;
+            why(free & thr) = "threshold label (painted)";
+            free = free & ~thr;
             why(free & person & cellLike & R.Flag == "") = "positive";
             why(free & person & cellLike & R.Flag ~= "") = "flagged (painted)";
             why(free & person & R.Label == "Uncertain" & ~uncertainIsCell) = "Uncertain, not a cell here (painted)";

@@ -19,7 +19,8 @@ classdef AssistModel
 %       (curation.Audit.exportExclusionMask: the blind evidence and the attention checks, whose
 %       answer may be wrong on purpose and must never become a Good example). Uncertain, auto
 %       (never a person), legacy-resolver (duplicate decisions, not "not a cell") and
-%       merged/stale rows are never used. Confirm-audit rows and blind re-asks without a role
+%       merged/stale rows are never used; nor is threshold (a person's score-threshold rule: the
+%       label holds nothing the scores do not, and the model would learn the rule back). Confirm-audit rows and blind re-asks without a role
 %       (disagreements re-asked blind) DO train, with their blind label: each is one of the
 %       labeled rows, re-labeled; leaving them out would remove exactly the rows where the model
 %       and the first label disagreed and make the model and its calibration overconfident

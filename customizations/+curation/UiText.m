@@ -17,6 +17,10 @@ classdef UiText
 %   s = curation.UiText.queueLabel(name)     "Review", "Flagged", "Browse Good", ...
 %   s = curation.UiText.disabled(id, reason) tooltip of control ID when disabled, saying why
 %
+%   [items, data] = curation.UiText.thresholdItems(kind)   dropdown items of the Label by threshold
+%                                            window ('score', 'method', 'zone', 'mode', 'group', 'style')
+%   s = curation.UiText.thresholdItemName(kind, value)       the shown name of one of them
+%
 %   L = curation.UiText.mapLegendItems(S)    the legend under the section map (S: the map markers)
 %   s = curation.UiText.markerClassLabel(c)  "To review", "Good", ... (curation.MapMarkers.CLASSES)
 %
@@ -319,6 +323,71 @@ classdef UiText
                     t = 'Open the next channel or section that still has cells to review [n].';
                 case 'openNext'
                     t = 'Open %s, the next source with cells to review [n].';
+                % ---- label by threshold (main window button and curation.ThresholdDialog)
+                case 'threshold'
+                    t = ['Label by threshold' char(8230) ': histograms of a score (Stage-2 rescore, detector ' ...
+                        'score, P(Good)) over this source''s cells, and a rule that labels the cells on each ' ...
+                        'side of one or two thresholds at once. Recorded as label source "threshold" (nobody ' ...
+                        'looked at those cells), kept like other labels, never used to train a model; one ' ...
+                        'Ctrl+Z undoes it.'];
+                case 'thrScore'
+                    t = ['The score to threshold: the Stage-2 rescore (the scorer''s scale), the detector''s ' ...
+                        'confidence (0-1), the P(Good) the review pages use (the assist model''s where it has ' ...
+                        'one), or the assist model''s P(Good) only.'];
+                case 'thrMethod'
+                    t = ['Where the thresholds come from: typed or dragged by you, or suggested from the values ' ...
+                        '(Otsu, the valley between two peaks, a two-Gaussian mixture, a percentile) or from the ' ...
+                        'labels a person gave by looking at cells (best split, target precision). A suggestion ' ...
+                        'only moves the thresholds; nothing is labeled until Apply.'];
+                case 'thrParam'
+                    t = ['The suggestion''s parameter: Percent for a percentile (0-100); Confidence for the ' ...
+                        'mixture (the upper Gaussian''s posterior at the upper threshold, 0.5-0.999); Min labels ' ...
+                        'for the best split (of Good and of Bad); Precision for the target-precision band (the ' ...
+                        'share of labeled cells in each outer zone that carry its label, 0.5-1).'];
+                case 'thrSuggest'
+                    t = 'Suggest the thresholds again with the chosen method and parameter, on this source''s cells as they are now.';
+                case 'thrSingle'
+                    t = ['One threshold: cells below it get one label, cells at or above it another. Off: two ' ...
+                        'thresholds with a middle band between them, which you can label or leave for a person.'];
+                case 'thrLo'
+                    t = ['The (lower) threshold: a cell whose score is below it is in the lower zone. Type a ' ...
+                        'value or drag the solid line on the histogram.'];
+                case 'thrHi'
+                    t = ['The upper threshold: a cell whose score is at or above it is in the upper zone. Type ' ...
+                        'a value or drag the dashed line on the histogram.'];
+                case 'thrBelow'
+                    t = 'The label the cells below the (lower) threshold get, or Leave as is.';
+                case 'thrMiddle'
+                    t = ['The label the cells between the two thresholds get (the lower one included, the upper ' ...
+                        'one not), or Leave as is: they stay in the review for a person.'];
+                case 'thrAbove'
+                    t = 'The label the cells at or above the (upper) threshold get, or Leave as is.';
+                case 'thrMode'
+                    t = ['Which cells the rule labels. Only cells without a label: every label a person gave (one ' ...
+                        'by one, on pages, blind or by an earlier threshold) stays. All cells: a label that ' ...
+                        'differs from its zone''s is replaced; one that agrees keeps its source. Audit tiles and ' ...
+                        'blind labels are never changed.'];
+                case 'thrSkipFlagged'
+                    t = ['Flagged cells (set aside for later or a recheck) keep waiting for a person: the rule ' ...
+                        'does not label them. Off: they are labeled like the others and keep their flag.'];
+                case 'thrApply'
+                    t = ['Label the cells as the preview says, on the source as it is now: one step of the ' ...
+                        'Curator''s undo (Ctrl+Z there undoes all of it). Recorded as label source "threshold".'];
+                case 'thrClose'
+                    t = 'Close this window [Esc]. Nothing is labeled; the rule is remembered until the Curator closes.';
+                case 'thrGroup'
+                    t = ['What the histogram''s colors show: the cells'' current labels, where their labels came ' ...
+                        'from (one by one, on pages, a threshold, none), the labels they would have after Apply, ' ...
+                        'or all cells in one color.'];
+                case 'thrStyle'
+                    t = ['Stacked counts (the groups on top of each other), overlaid outlines (each group from ' ...
+                        'zero), each group scaled to its own total (compares the shapes of groups of different ' ...
+                        'size), or the cumulative share of each group up to a value.'];
+                case 'thrBins'
+                    t = 'The number of histogram bins; 0 chooses it from the data (Freedman-Diaconis, 10 to 120).';
+                case 'thrLog'
+                    t = ['The count axis on a log scale: small groups and the tails show next to large peaks. ' ...
+                        'Not for the cumulative view.'];
                 otherwise
                     error('curation:UiText:unknownId', 'No tooltip "%s".', char(id));
             end
@@ -433,6 +502,35 @@ classdef UiText
                 case 'trainFineHead', s = 'Fine-tune the scorer (Stage 2)';
                 case 'trainFineTune', s = 'Fine-tune scorer';
                 case 'trainCopyCmd', s = 'Copy detector training command';
+                case 'threshold',   s = ['Label by threshold' E];
+                case 'thrTitle',    s = 'Label by threshold';
+                case 'thrScore',    s = 'Score';
+                case 'thrMethod',   s = 'Threshold from';
+                case 'thrParamNone', s = 'Parameter';
+                case 'thrParamPercent', s = 'Percent';
+                case 'thrParamConfidence', s = 'Confidence';
+                case 'thrParamMinLabels', s = 'Min labels';
+                case 'thrParamPrecision', s = 'Precision';
+                case 'thrSuggest',  s = 'Suggest';
+                case 'thrSingle',   s = 'One threshold';
+                case 'thrLo',       s = 'Lower threshold';
+                case 'thrLoOne',    s = 'Threshold';
+                case 'thrHi',       s = 'Upper threshold';
+                case 'thrBelow',    s = 'Below lower';
+                case 'thrBelowOne', s = 'Below';
+                case 'thrMiddle',   s = 'Between';
+                case 'thrAbove',    s = 'At or above upper';
+                case 'thrAboveOne', s = 'At or above';
+                case 'thrMode',     s = 'Cells to label';
+                case 'thrSkipFlagged', s = 'Leave flagged cells for a person';
+                case 'thrApply',    s = 'Apply';
+                case 'thrApplyN',   s = 'Apply: label %s cells';
+                case 'thrClose',    s = 'Close [Esc]';
+                case 'thrShow',     s = 'Show';
+                case 'thrStyle',    s = 'Style';
+                case 'thrBins',     s = 'Bins';
+                case 'thrLog',      s = 'Log counts';
+                case 'thrHint',     s = 'Drag a threshold line, or click the histogram to move the nearer line there.';
                 otherwise
                     error('curation:UiText:unknownId', 'No label "%s".', char(id));
             end
@@ -455,6 +553,42 @@ classdef UiText
                 case 'side',      s = 'both channels side by side';
                 otherwise,        s = char(mode);
             end
+        end
+
+        function [items, data] = thresholdItems(kind)
+            %THRESHOLDITEMS  Dropdown items of the Label by threshold window and their values: KIND
+            %   'score', 'method', 'zone', 'mode', 'group' or 'style'.
+            switch char(kind)
+                case 'score'
+                    items = {'Stage-2 rescore', 'Detector score', 'P(Good) of the review', 'Assist model P(Good)'};
+                    data = {'rescore', 'score', 'proposal', 'model'};
+                case 'method'
+                    items = {'Typed or dragged', 'Otsu (two classes)', 'Valley between two peaks', ...
+                        'Two-Gaussian mixture', 'Percentile', 'Best split of the labels (Youden)', ...
+                        'Target precision of the labels'};
+                    data = {'manual', 'otsu', 'valley', 'mixture', 'percentile', 'youden', 'precision'};
+                case 'zone'
+                    items = {'Good', 'Bad', 'Uncertain', 'Leave as is'};
+                    data = {'Good', 'Bad', 'Uncertain', 'leave'};
+                case 'mode'
+                    items = {'Only cells without a label', 'All cells: replace labels that differ'};
+                    data = {'unlabeled', 'replace'};
+                case 'group'
+                    items = {'By current label', 'By label source', 'By label after Apply', 'All cells'};
+                    data = {'label', 'source', 'result', 'none'};
+                case 'style'
+                    items = {'Stacked counts', 'Overlaid outlines', 'Each group scaled to 1', 'Cumulative share'};
+                    data = {'stacked', 'overlaid', 'share', 'cumulative'};
+                otherwise
+                    error('curation:UiText:unknownId', 'No threshold items "%s".', char(kind));
+            end
+        end
+
+        function s = thresholdItemName(kind, value)
+            %THRESHOLDITEMNAME  The shown name of VALUE among the threshold items of KIND.
+            [items, data] = curation.UiText.thresholdItems(kind);
+            k = find(strcmp(data, char(value)), 1);
+            if isempty(k), s = char(value); else, s = items{k}; end
         end
 
         function s = queueLabel(name)
@@ -834,6 +968,55 @@ classdef UiText
                 case 'progFlagged',  s = [S '%s flagged'];
                 case 'sectionItem',  s = '%s  (%d%%)';
                 case 'sourceLeft',   s = '%s left to review.';
+                % ---- label by threshold
+                case 'txnThreshold', s = 'Label by threshold: %s (%s)';
+                case 'thrApplied',   s = ['Labeled %s by threshold: %s Good, %s Bad, %s Uncertain (%s). ' ...
+                        'Ctrl+Z undoes it.'];
+                case 'thrOtherSource', s = ['The threshold window was set up on another source than the one on ' ...
+                        'screen now (%s): nothing was labeled. Check the rule there and apply again.'];
+                case 'thrReadOnly',  s = 'this source is open read-only: %s';
+                case 'thrManual',    s = 'Type the thresholds or drag the lines on the histogram.';
+                case 'thrSuggestNone', s = '%s found no threshold: %s.';
+                case 'thrSuggested', s = '%s suggests %s.';
+                case 'thrNothing',   s = 'Nothing to apply: the rule changes no cell.';
+                case 'thrNothingWhy', s = 'the rule changes no cell as it stands.';
+                case 'thrNoApply',   s = 'This window is not connected to a Curator: nothing was labeled.';
+                case 'thrApplyFailed', s = 'Nothing was labeled: %s';
+                case 'thrError',     s = 'That did not work: %s';
+                case 'thrNoSource',  s = 'No source is open: open one in the Curator first.';
+                case 'thrSource',    s = '%s: %s cells (active, not excluded)';
+                case 'thrNoValues',  s = 'No cell has a value for the %s.';
+                case 'thrNone',      s = 'The rule labels no cell as it stands.';
+                case 'thrWill',      s = 'Will label %s cells: %s Good, %s Bad, %s Uncertain.';
+                case 'thrZones',     s = 'Zones: %s.';
+                case 'thrZonesOne',  s = ['below %s: %s cells (%s)' S 'at or above: %s cells (%s)'];
+                case 'thrZonesTwo',  s = ['below %s: %s (%s)' S '%s to %s: %s (%s)' S 'at or above %s: %s (%s)'];
+                case 'thrLeaveAction', s = 'left as they are';
+                case 'thrPartLabeled', s = '%s with a person''s label';
+                case 'thrPartSame',  s = '%s already carrying that label';
+                case 'thrPartLeft',  s = '%s in zones left as they are';
+                case 'thrPartFlagged', s = '%s flagged';
+                case 'thrPartAudit', s = '%s audit tiles or blind labels';
+                case 'thrPartNoScore', s = '%s without a value';
+                case 'thrLeftAlone', s = 'Not changed: %s.';
+                case 'thrReplaces',  s = 'Replaces %s labels a person gave: %s.';
+                case 'thrReplacedItem', s = ['%s %s (%s) ' char(8594) ' %s'];
+                case 'thrNoReplace', s = 'No label a person gave is replaced.';
+                case 'thrAgreeNone', s = 'Agreement: no cell a person labeled by looking at it lies in a zone with a label.';
+                case 'thrAgree',     s = ['Agreement with the labels a person gave by looking at the cell: %s of %s ' ...
+                        '(%s; 95%% CI %s to %s).'];
+                case 'thrAgreeBlind', s = ' Blind tiles only: %s of %s (%s; 95%% CI %s to %s).';
+                case 'thrAgreeZones', s = ' By zone: %s.';
+                case 'thrAgreeZoneItem', s = '%s %s of %s';
+                case 'thrRange',     s = '%s to %s';
+                case 'thrAgreeCaveat', s = [' Labels given with a proposal in view lean toward it, and the proposal ' ...
+                        'follows these scores, so this overstates the agreement on cells nobody looked at.'];
+                case 'thrNoPlot',    s = 'No cell to show for this score.';
+                case 'thrYCount',    s = 'Cells';
+                case 'thrYShare',    s = 'Share of the group per bin';
+                case 'thrYCumulative', s = 'Share of the group at or below';
+                case 'thrNoteMixture', s = 'Gaussians: mean %s, sd %s (%s of cells) and mean %s, sd %s (%s)';
+                case 'thrNoteYouden', s = 'best split: J %s (sensitivity %s, specificity %s)';
                 otherwise
                     error('curation:UiText:unknownId', 'No message "%s".', char(id));
             end

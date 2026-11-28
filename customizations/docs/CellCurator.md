@@ -18,12 +18,15 @@ QC, which have been removed; Curator imports what they saved (see
 **The app never rejects a detection without a person seeing it.** A model helps
 by putting the cells in a useful order and proposing a label for each page, but
 every cell on every page is on screen when you press Enter, and nothing is
-removed on the model's say-so.
+removed on the model's say-so. The one exception is your own:
+[Label by threshold](#label-by-threshold) labels cells by a score rule you set,
+and those labels are recorded as threshold labels, not as cells someone looked at.
 
 Contents: [Getting started](#getting-started) ·
 [Reviewing a page](#reviewing-a-page) · [Audit tiles](#audit-tiles-gray-border) ·
 [Order of review and the assist model](#order-of-review-and-the-assist-model) ·
-[The map](#the-map) · [Finishing a source](#finishing-a-source) ·
+[The map](#the-map) · [Label by threshold](#label-by-threshold) ·
+[Finishing a source](#finishing-a-source) ·
 [The audit report](#the-audit-report) ·
 [Training tab](#training-tab-and-score-edited-cells) ·
 [Lab database](#the-lab-database-lamp) · [Keys](#all-keys) ·
@@ -76,7 +79,8 @@ dropdown (*Target*, *Overlay*, *Companion*, *Side by side*), *Brightness* and
   time left, worked out from your last few pages.
 - **Assist** — three lines about the model, see
   [below](#the-assist-block).
-- **Audit report…**, **Training…** and **Score edited cells (n)** buttons.
+- **Audit report…**, **Training…**, **Score edited cells (n)** and
+  **Label by threshold…** buttons.
 - **Sections** — every section in the folder with the share of its cells
   reviewed; a check mark means a channel is complete. Click one to open it.
 
@@ -408,6 +412,83 @@ them. Where the sweep stopped is remembered for the session.
 
 ---
 
+## Label by threshold
+
+*Label by threshold…* (left column) labels many cells at once from a score, as
+the old QC tool's threshold classification did, with histograms to choose the
+threshold. It works on the source on screen (its active cells outside exclusion
+regions) and follows the Curator when you switch source. **Nothing is labeled
+until you press *Apply*.**
+
+**Score.** *Stage-2 rescore*, *Detector score*, *P(Good) of the review* (the
+assist model's where it has one, otherwise the cold start from rescore), or
+*Assist model P(Good)* only. A cell with no value for the score is never labeled.
+
+**Thresholds.** *One threshold* gives two zones (below it, and at or above it);
+untick it for two thresholds with a middle band. Type the values, drag the lines
+on the histogram (solid: lower, dashed: upper), or click the histogram to move
+the nearer line there. A value equal to a threshold belongs to the zone above
+it. *Threshold from* suggests values (a suggestion only moves the thresholds):
+
+| Method | What it finds | Parameter (default) |
+|--------|---------------|---------------------|
+| Typed or dragged | Your own values | – |
+| Otsu (two classes) | The split with the largest between-group variance | – |
+| Valley between two peaks | The lowest point of the smoothed histogram between its two highest peaks; none when there is one peak | – |
+| Two-Gaussian mixture | Two Gaussians fitted to the values; the thresholds where the upper Gaussian's posterior is 1 − c and c (one threshold at c = 0.5) | Confidence c (0.9) |
+| Percentile | The p-th percentile of the values | Percent (50) |
+| Best split of the labels (Youden) | The threshold that best separates the Good and Bad labels a person gave (sensitivity + specificity − 1) | Min labels of each class (20) |
+| Target precision of the labels | Upper: the lowest threshold above which at least that share of a person's labels are Good. Lower: the highest below which at least that share are Bad (at least 20 labels on each side) | Precision (0.95) |
+
+The two label methods use only labels a person gave by looking at the cell (one
+by one, confirmed on a page, blind, legacy QC), never earlier threshold labels.
+
+**Zones.** Each zone gets *Good*, *Bad*, *Uncertain* or *Leave as is*. Leaving a
+zone as is (for example the middle band) keeps its cells in the Review queue.
+
+**Cells to label.**
+
+- *Only cells without a label* (default): every label a person gave stays,
+  earlier threshold labels included.
+- *All cells: replace labels that differ*: a label different from its zone's is
+  replaced; a label that already agrees keeps its source.
+
+In both modes audit tiles (gray border) and blind labels are never changed, and
+flagged cells are left for a person unless you untick *Leave flagged cells for a
+person*.
+
+**Preview.** How many cells get each label, the count in each zone, what is not
+changed and why, and in replace mode which labels are replaced (old label and
+its source → new label). Under the histogram: how often the rule agrees with the
+labels a person gave by looking, with a 95% interval, and separately for blind
+tiles. Labels given with a proposal in view lean toward the proposal, which comes
+from the same scores, so the first figure is optimistic; the blind one is not
+biased that way.
+
+**Histogram.** *Show* colors the cells by current label, by label source (one by
+one, on pages, threshold, not labeled), by the label they would have after
+*Apply*, or shows all cells in one color. *Style*: stacked counts, overlaid
+outlines, each group scaled to 1 (compares the shapes of groups of different
+size), or cumulative share. *Bins* (0 = automatic) and *Log counts*. The zones
+are shaded in their label's color.
+
+**Apply** labels the cells as the preview says, recomputed on the source as it is
+at that moment, as **one undo step**: `Ctrl+Z` in the Curator window undoes all
+of it.
+
+**What a threshold label is.** It is recorded with label source `threshold`
+(the Inspector shows, for example, "Good (threshold)"), your name and the time,
+and the rule is written to the journal. Threshold-labeled cells count as
+reviewed and leave the Review queue; a threshold Good is a kept cell and goes
+into `_final.csv`. They are **never used to train a model** (the scorer and
+detector exports, the observation table and the assist model leave them out): a
+label cut from a score holds nothing the score does not, and training the scorer
+on its own threshold would be circular. Nobody looked at these cells, so check a
+sample in *Browse Good* and *Browse Bad* before relying on them; the audit report
+says how many cells were labeled this way.
+
+---
+
 ## Finishing a source
 
 When the Review queue is empty, the center shows a **checklist**:
@@ -437,8 +518,9 @@ says why.
 
 It holds one row per **kept cell**: `X`, `Y`, `class`, `score`, `imgName`, `thr`,
 `rescore` and `CellID`. A cell is kept when it is active, labeled Good by a
-person (by hand, by confirming a page, by an audit tile, or by an imported legacy
-QC label), and not inside an exclusion region. Uncertain cells are not in it.
+person (by hand, by confirming a page, by an audit tile, by a threshold rule you
+applied, or by an imported legacy QC label), and not inside an exclusion region.
+The file does not say which; `<stem>_curation.csv` does (`LabelSource`). Uncertain cells are not in it.
 Merged-away cells and cells inside exclusion regions are not in it. `X` and `Y`
 are full-resolution pixels. The detector's `*_locs.csv` is never changed.
 
@@ -467,6 +549,7 @@ alike.
 | What it says | What it tells you |
 |--------------|-------------------|
 | Candidates, reviewed, kept; decided one by one vs confirmed in bulk; to review | How far you are and how much rests on bulk confirmation |
+| "… of the reviewed cells were labeled by a score threshold" (only when some were) | How much rests on a threshold rule rather than on looking |
 | **Reviewer consistency**: of N tiles first confirmed by default and later shown blind, X got a different label (rate, 95% interval) | How often bulk confirmation let through something you would have decided differently when looking at it alone |
 | The same split by **Bad-default pages** (cells left Bad) and **Good-default pages** (non-cells kept), and by band | Which kind of page you are less reliable on |
 | "Among the tiles still labeled Bad by bulk confirmation an estimated … are cells; among those still labeled Good, an estimated … are not" | A rough count of residual errors: the rate above times the number of bulk-confirmed labels |
@@ -793,7 +876,8 @@ changes or deletes the old files.
 | QC: full-image map (`v`) | The map (`Tab` or `v`) |
 | QC: update a coordinate (`r`) | The *Move* tool |
 | QC: observation export | *Export observation table…* |
-| QC: sort, filter, score threshold (`t`), histogram (`h`) | No equivalent yet: pages are ordered by the assist model |
+| QC: score threshold (`t`), histogram (`h`) | [Label by threshold…](#label-by-threshold) (left column) |
+| QC: sort, filter | No equivalent yet: pages are ordered by the assist model |
 | Resolver and QC: *Undo* | `Ctrl+Z`, `Ctrl+Y`, with 1,000 steps |
 
 ---
