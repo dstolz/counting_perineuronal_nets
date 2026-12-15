@@ -12,6 +12,8 @@ We provide pretrained models for counting **perineuronal nets (PNN)** and **parv
 
 ## Getting Started
 
+Clone with `git clone --recurse-submodules` (or run `git submodule update --init` in an existing clone): the lab database client is the submodule `external/CarasLabDB-client`. Without it everything works the same, and curation records stay beside their files.
+
 You'll need:
 - Python 3.8
 - torch 1.11.0 (torchvision 0.12.0)
