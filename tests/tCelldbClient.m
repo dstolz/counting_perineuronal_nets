@@ -21,6 +21,8 @@ classdef tCelldbClient < matlab.unittest.TestCase
             here = fileparts(mfilename('fullpath'));
             tc.applyFixture(matlab.unittest.fixtures.PathFixture(fullfile(here, 'fixtures')));
             tc.applyFixture(matlab.unittest.fixtures.PathFixture(fullfile(fileparts(here), 'customizations')));
+            [ok, why] = celldb.available(Refresh = true);
+            tc.assumeTrue(ok, "The lab database client is not usable here: " + why);
             % before anything is isolated: the client's own folder is a sentinel here (so the user's is never
             % looked at or made); a test that wrote outside its temporary folder would change the sentinel
             sentinel = string(tempname);
@@ -29,8 +31,6 @@ classdef tCelldbClient < matlab.unittest.TestCase
             tc.addTeardown(@() rmdir(sentinel, "s"));
             tc.RealClient = tCelldbClient.realState(sentinel);
             tc.addTeardown(@() tc.verifyRealStateUnchanged("after the whole class"));
-            [ok, why] = celldb.available(Refresh = true);
-            tc.assumeTrue(ok, "The lab database client is not usable here: " + why);
         end
     end
 
