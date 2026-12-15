@@ -10,7 +10,7 @@ classdef tAnalysisDatabase < matlab.unittest.TestCase
     %   age at perfusion 92 d, housing pair) and C of subject 9002 (cohort:b, condition:sham; age at
     %   perfusion 120.5 d), from tCelldbFacts.seed. Everything runs against labclient.FakeBackend
     %   (tests\celldb_test_client): no server is contacted and nothing of the user's is touched.
-    %   Needs the labclient package with interface version 4; skipped without it and under
+    %   Needs the lab database client (the submodule external/CarasLabDB-client); skipped without it and under
     %   tools\Run-Tests.ps1 -WithoutClient, except the last two tests.
     %
     %   Run on the hidden desktop: pwsh -File tools\Run-Tests.ps1 tAnalysisDatabase
@@ -53,8 +53,6 @@ classdef tAnalysisDatabase < matlab.unittest.TestCase
             tc.assumeNotEqual(string(getenv('CELLDB_NO_CLIENT')), "1", 'run without the client');
             [ok, why] = celldb.available('Refresh', true);
             tc.assumeTrue(ok, "The lab database client is not usable here: " + why);
-            [ok, why] = labclient.Api.atLeast(4);
-            tc.assumeTrue(ok, "The lab database client here keeps no tags: " + string(why));
             [tc.Fake, tc.Restore, tc.Top] = celldb_test_client();
             celldb.available('Refresh', true);
             tCelldbFacts.seed(tc.Fake);

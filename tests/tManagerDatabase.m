@@ -7,8 +7,7 @@ classdef tManagerDatabase < matlab.unittest.TestCase
     %   still finds its records; and without the client the window works the same and says what is
     %   missing.
     %
-    %   Needs the labclient package (a CarasLabDB checkout, found through CARASLABDB_DIR or beside
-    %   this repository); skipped without it and under tools\Run-Tests.ps1 -WithoutClient, except the
+    %   Needs the lab database client (the submodule external/CarasLabDB-client); skipped without it and under tools\Run-Tests.ps1 -WithoutClient, except the
     %   last test, which is the state without the client. Everything runs against
     %   labclient.FakeBackend in a temporary preference store, a fake vault and a temporary client
     %   folder (tests\celldb_test_client): no server is contacted and nothing of the user's is touched.
@@ -231,8 +230,6 @@ classdef tManagerDatabase < matlab.unittest.TestCase
 
         function theSubjectsTagsAndVariablesAreShownAndFilterTheList(tc)
             tc.useClient();
-            [ok, why] = labclient.Api.atLeast(4);
-            tc.assumeTrue(ok, "The lab database client here keeps no tags: " + string(why));
             tCelldbFacts.seed(tc.Fake);
             first = tCelldbRun.Section;                                         % SUBJ-ID-9001: cohort:a, pilot
             second = "SUBJ-ID-9002IHC_ECM26A260519S2_1A_L_WFA-PV_Z3_260511_1";   % SUBJ-ID-9002: cohort:b

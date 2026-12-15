@@ -5,7 +5,7 @@ classdef tCelldbFacts < matlab.unittest.TestCase
     %   and plot by (celldb.subjectFactors), and as a filter (celldb.tagFilter). And the same
     %   functions without the client: nothing, and never an error.
     %
-    %   Needs the labclient package with interface version 4 (a current CarasLabDB checkout);
+    %   Needs the lab database client (the submodule external/CarasLabDB-client);
     %   skipped without it and under tools\Run-Tests.ps1 -WithoutClient, except the last test.
     %   Everything runs against labclient.FakeBackend (tests\celldb_test_client): no server is
     %   contacted and nothing of the user's is touched.
@@ -46,8 +46,6 @@ classdef tCelldbFacts < matlab.unittest.TestCase
             tc.assumeNotEqual(string(getenv('CELLDB_NO_CLIENT')), "1", 'run without the client');
             [ok, why] = celldb.available('Refresh', true);
             tc.assumeTrue(ok, "The lab database client is not usable here: " + why);
-            [ok, why] = labclient.Api.atLeast(4);
-            tc.assumeTrue(ok, "The lab database client here keeps no tags: " + string(why));
             [tc.Fake, tc.Restore, tc.Top] = celldb_test_client();
             celldb.available('Refresh', true);
             tCelldbFacts.seed(tc.Fake);

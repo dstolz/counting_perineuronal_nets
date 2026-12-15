@@ -1,7 +1,7 @@
 classdef tCelldbRun < matlab.unittest.TestCase
 %tCelldbRun  celldb.Run and celldb.recordCuration with no lab database client (CELLDB_NO_CLIENT=1).
 %
-%   Every test runs as on a computer without the CarasLabDB checkout: the provenance sidecar is still
+%   Every test runs as on a computer without the lab database client: the provenance sidecar is still
 %   written beside the curation files with every field, an unchanged source writes nothing, a changed one
 %   names what it replaces, and a failing step warns instead of throwing. (tCelldbClient covers the
 %   outbox.) The provenance fallback folder is a temporary one (CELLDB_PROVENANCE_DIR), so nothing is

@@ -1,8 +1,7 @@
 classdef tCelldbClient < matlab.unittest.TestCase
 %tCelldbClient  celldb with the lab database client: curation records reach the outbox and are sent once.
 %
-%   Needs the labclient package (a CarasLabDB checkout with +labclient of interface version 3 or later,
-%   found through CARASLABDB_DIR or beside this repository); skipped without it, and when
+%   Needs the lab database client (the submodule external/CarasLabDB-client); skipped without it, and when
 %   CELLDB_NO_CLIENT=1 (tools\Run-Tests.ps1 -WithoutClient). Everything runs against labclient.FakeBackend
 %   in a temporary preference store, a fake vault and a temporary client folder: no server is contacted
 %   and nothing of the user's is touched (the last test, and the class teardown, prove it).
@@ -22,8 +21,13 @@ classdef tCelldbClient < matlab.unittest.TestCase
             here = fileparts(mfilename('fullpath'));
             tc.applyFixture(matlab.unittest.fixtures.PathFixture(fullfile(here, 'fixtures')));
             tc.applyFixture(matlab.unittest.fixtures.PathFixture(fullfile(fileparts(here), 'customizations')));
-            % before anything is isolated: what the user's real client holds
-            tc.RealClient = tCelldbClient.realState();
+            % before anything is isolated: the client's own folder is a sentinel here (so the user's is never
+            % looked at or made); a test that wrote outside its temporary folder would change the sentinel
+            sentinel = string(tempname);
+            mkdir(sentinel);
+            tc.applyFixture(matlab.unittest.fixtures.EnvironmentVariableFixture(labclient.DB.EnvVar, char(sentinel)));
+            tc.addTeardown(@() rmdir(sentinel, "s"));
+            tc.RealClient = tCelldbClient.realState(sentinel);
             tc.addTeardown(@() tc.verifyRealStateUnchanged("after the whole class"));
             [ok, why] = celldb.available(Refresh = true);
             tc.assumeTrue(ok, "The lab database client is not usable here: " + why);
@@ -70,14 +74,7 @@ classdef tCelldbClient < matlab.unittest.TestCase
 
     methods (Static)
         function s = realState(base)
-            %REALSTATE The user's real client folder (listed, not created), and their preference group.
-            %   BASE is the folder; left out, where the client keeps it when nothing is isolated.
-            if nargin < 1
-                base = string(getenv("CARASLABDB_CLIENT_DIR"));
-                if base == ""
-                    base = string(fullfile(getenv("LOCALAPPDATA"), "caraslabdb", "client"));
-                end
-            end
+            %REALSTATE The client's own folder BASE (listed, not created), and the client's preference group.
             files = strings(0, 1);
             if isfolder(base)
                 d = dir(fullfile(base, "**", "*"));
@@ -144,7 +141,7 @@ classdef tCelldbClient < matlab.unittest.TestCase
             rec = celldb.recordCuration(c.store);
             labclient.Sync.flush(Budget = 10);
             tc.verifyEqual(labclient.Outbox.stateOf(rec.runId), "done");
-            delete(labclient.Outbox.file(rec.runId, "done"));     % as if it had never been sent from here
+            delete(labclient.Outbox.file(rec.runId, "done", celldb.toolName()));     % as if it had never been sent from here
             tc.verifyEqual(labclient.Outbox.stateOf(rec.runId), "");
             r = celldb.backfill(tc.Top);
             tc.verifyEqual([r.found r.queued r.already r.failed], [1 1 0 0]);
@@ -260,9 +257,9 @@ classdef tCelldbClient < matlab.unittest.TestCase
             rec = celldb.recordCuration(c.store);
             labclient.Sync.flush(Budget = 10);
             tc.verifyEqual(labclient.Outbox.stateOf(rec.runId), "done");
-            tc.verifyTrue(startsWith(string(labclient.Outbox.root()), string(tempdir)) || ...
-                contains(string(labclient.Outbox.root()), string(getenv("CARASLABDB_CLIENT_DIR"))), ...
-                "the outbox of this test is a temporary one");
+            root = string(labclient.Outbox.root(celldb.toolName()));
+            tc.verifyTrue(startsWith(root, string(tempdir)), "the outbox of this test is a temporary one");
+            tc.verifyFalse(startsWith(root, tc.RealClient.folder), "and not the client's own folder");
             tc.verifyRealStateUnchanged("during the class");
         end
     end
