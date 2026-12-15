@@ -149,3 +149,4 @@ datasets/trash/
 *log.csv
 *best.pth
 .*
+!.gitmodules

@@ -1,0 +1,3 @@
+[submodule "external/CarasLabDB-client"]
+	path = external/CarasLabDB-client
+	url = https://github.com/dstolz/CarasLabDB-client.git
