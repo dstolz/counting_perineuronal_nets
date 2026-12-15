@@ -122,8 +122,6 @@ classdef tDiscoveryGui < matlab.unittest.TestCase
             tc.assumeNotEqual(string(getenv('CELLDB_NO_CLIENT')), "1", 'run without the client');
             [ok, why] = celldb.available('Refresh', true);
             tc.assumeTrue(ok, "The lab database client is not usable here: " + why);
-            [ok, why] = labclient.Api.atLeast(4);
-            tc.assumeTrue(ok, "The lab database client here keeps no tags: " + string(why));
             [fake, restore, top] = celldb_test_client();
             tc.addTeardown(@() tDiscoveryGui.restoreClient(restore, top));
             celldb.available('Refresh', true);

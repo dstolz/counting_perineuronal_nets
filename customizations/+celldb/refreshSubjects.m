@@ -15,9 +15,8 @@ function r = refreshSubjects(ids, opts)
 %   ok        the database answered
 %   asked     the number of subjects it was asked about
 %   missing   the ids it does not have (a string column)
-%   tagsRead  the subjects' tags and variables were read too (false with a
-%             client too old to keep them, or when the database did not give
-%             them: the earlier ones stay)
+%   tagsRead  the subjects' tags and variables were read too (false when the
+%             database did not give them: the earlier ones stay)
 %   message   one plain sentence for a status bar
 %
 % Never an error. Without the client, or with the database turned off on this
@@ -71,7 +70,7 @@ try
     if r.tagsRead
         r.message = r.message + " Their tags and variables were read.";
     else
-        [~, why] = factsUsable();
+        [~, why] = celldb.available();
         if strlength(why) == 0, why = string(x.Message); end
         r.message = strtrim(r.message + " Their tags and variables were not read. " + why);
     end

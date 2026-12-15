@@ -622,7 +622,7 @@ The lamp:
 
 | Lamp | Meaning |
 |------|---------|
-| Database: not installed (gray) | The lab database client is not on this computer, or is too old, or is switched off. Curator works the same; a record of each completed source is kept beside its files |
+| Database: not installed (gray) | The lab database client is missing (run `git submodule update --init`), cannot run here, or is switched off. Curator works the same; a record of each completed source is kept beside its files |
 | Database: off (gray) | The client is here but turned off on this computer |
 | Database: connected (green) | The server answered |
 | Database: offline (orange) | The server is out of reach; what you record waits here and is sent when it answers |

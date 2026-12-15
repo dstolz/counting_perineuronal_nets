@@ -54,7 +54,7 @@ Folder for the log and results CSV of the run (default %LOCALAPPDATA%\counting_p
 
 .PARAMETER WithoutClient
 Start MATLAB with CELLDB_NO_CLIENT=1: celldb.available is false whatever is installed, as on a computer without the
-CarasLabDB checkout. The tests that need the lab database client (tCelldbClient, the client states of
+client submodule. The tests that need the lab database client (tCelldbClient, the client states of
 tCelldbInvariance) are then reported as skipped, and the rest must pass without it.
 
 .PARAMETER DryRun
