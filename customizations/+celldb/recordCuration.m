@@ -220,9 +220,7 @@ elseif celldb.available()
     end
 else
     [~, why] = celldb.available();
-    if contains(why, "too old")
-        rec.reason = "Recorded locally; the lab database client is too old";
-    elseif contains(why, "CELLDB_NO_CLIENT")
+    if contains(why, "CELLDB_NO_CLIENT")
         rec.reason = "Recorded locally; the lab database client is switched off by the environment";
     else
         rec.reason = "Recorded locally; the lab database client is not installed";

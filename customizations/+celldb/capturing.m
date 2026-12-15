@@ -3,8 +3,7 @@ function tf = capturing()
 %   tf = celldb.capturing()
 %
 % The client's own answer (labclient.Sync.enabled: the setting Enabled, and
-% the CarasLabDB class usable). False, never an error, without the client or
-% when it is too old.
+% the CarasLabDB class usable). False, never an error, without the client.
 %
 % See also CELLDB.AVAILABLE, CELLDB.ENQUEUE.
 

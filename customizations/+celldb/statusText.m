@@ -5,7 +5,7 @@ function text = statusText()
 % Says, from what this computer already knows (celldb.available, the client's
 % settings, labclient.DB.status and labclient.Outbox.counts: no server is
 % asked, nothing waits):
-%   the client is not installed / too old / switched off by the environment
+%   the client is missing / unusable / switched off by the environment
 %   (and what to do), it is installed but turned off here, how many records
 %   wait to be sent (and how many need a person), or that it is connected
 %   and nothing waits. Never an error: a failure gives a sentence saying the

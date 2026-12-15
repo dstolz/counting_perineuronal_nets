@@ -19,7 +19,7 @@ function [T, asOf] = subjectTags(ids)
 % given) is when the subject's tags were read, NaT when never: it tells "no
 % tags" from "never asked".
 %
-% Never an error; without the client, or with one too old to keep tags, T has
+% Never an error; without the client T has
 % no rows and ASOF is NaT.
 %
 % See also CELLDB.SUBJECTVARIABLES, CELLDB.SUBJECTFACTORS, CELLDB.TAGFILTER, CELLDB.REFRESHSUBJECTS.
@@ -35,7 +35,7 @@ asOf = NaT(numel(ids), 1, "TimeZone", "local");
 try
     ask = ids;
     ask(ismissing(ask)) = "";
-    if isempty(ids) || ~factsUsable()
+    if isempty(ids) || ~celldb.available()
         return
     end
     [R, at] = labclient.SubjectCache.tags(ask);

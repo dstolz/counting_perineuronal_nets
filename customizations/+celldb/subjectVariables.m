@@ -21,7 +21,7 @@ function [T, asOf] = subjectVariables(ids)
 % A subject without values gives no row. ASOF (a row per id, in the order
 % given) is when the subject's variables were read, NaT when never.
 %
-% Never an error; without the client, or with one too old to keep variables, T
+% Never an error; without the client T
 % has no rows and ASOF is NaT.
 %
 % See also CELLDB.SUBJECTTAGS, CELLDB.SUBJECTFACTORS, CELLDB.REFRESHSUBJECTS.
@@ -38,7 +38,7 @@ asOf = NaT(numel(ids), 1, "TimeZone", "local");
 try
     ask = ids;
     ask(ismissing(ask)) = "";
-    if isempty(ids) || ~factsUsable()
+    if isempty(ids) || ~celldb.available()
         return
     end
     [R, at] = labclient.SubjectCache.variables(ask);

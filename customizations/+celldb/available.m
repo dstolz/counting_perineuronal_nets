@@ -1,39 +1,36 @@
 function [tf, why] = available(opts)
-%CELLDB.AVAILABLE True when the lab database client (CarasLabDB's labclient package) can be used here.
+%CELLDB.AVAILABLE True when the lab database client (the labclient package) can be used here.
 %   tf = celldb.available()
 %   [tf, why] = celldb.available()          % WHY: plain text saying why not (for a tooltip), "" when true
 %   tf = celldb.available(Refresh = true)   % look again (tests)
+%   tf = celldb.available(Refresh = true, Folder = f)   % look for the client in F instead (tests: a missing submodule)
 %
 % The curation app records its work in the lab database through the client
-% every lab toolbox on a computer shares: the +labclient package of a
-% CarasLabDB checkout (one setup, one password, one outbox and one sender per
-% computer). This package, celldb, is the only code here that uses it, and
-% this function the only one that decides whether it can: everything else in
-% celldb does nothing when it says false.
+% every lab program on a computer shares (one setup, one password, one
+% sender per computer). The client is the submodule
+% external/CarasLabDB-client of this repository, loaded by useLabClient. This
+% package, celldb, is the only code here that uses it, and this function the
+% only one that decides whether it can: everything else in celldb does nothing
+% when it says false. The first answer also registers this program's tool name
+% (celldb.toolName) with the client's sender.
 %
-% The package is looked for once per MATLAB: already on the path; else in the
-% folder the environment variable CARASLABDB_DIR names; else in a CarasLabDB
-% folder beside this checkout (celldb.clientCandidates). A folder holding
-% +labclient is added to the path. The client must also be recent enough:
-% labclient.Api.atLeast(3) (version 3 is the first with an interface version,
-% the rules a record is held to, and replacement files that may name any
-% earlier version). The environment variable CELLDB_NO_CLIENT=1 makes the
-% answer false whatever is installed (tools\Run-Tests.ps1 -WithoutClient), so
-% a run can prove nothing here needs the client.
+% The client needs MATLAB R2024b or later with the Database Toolbox; on less,
+% or with the submodule missing, WHY says so. The environment variable
+% CELLDB_NO_CLIENT=1 makes the answer false whatever is installed
+% (tools\Run-Tests.ps1 -WithoutClient), so a run can prove nothing here needs
+% the client.
 %
-% WHY is one of "not installed", "too old", "disabled by the environment",
-% each with what to do about it.
-%
-% Never an error: a client that is missing, too old or broken is "false".
+% Never an error: a client that is missing or unusable is "false".
 %
 % Without the client nothing is lost: every curation record still writes its
 % provenance sidecar beside the curation files (celldb.recordCuration), and
 % celldb.backfill puts those records in the outbox once the client is here.
 %
-% See also CELLDB.RECORDCURATION, CELLDB.BACKFILL, CELLDB.CAPTURING.
+% See also CELLDB.RECORDCURATION, CELLDB.BACKFILL, CELLDB.CAPTURING, CELLDB.TOOLNAME.
 
 arguments
     opts.Refresh (1,1) logical = false
+    opts.Folder (1,1) string = ""
 end
 
 persistent found reason
@@ -50,11 +47,8 @@ if string(getenv("CELLDB_NO_CLIENT")) == "1"
 end
 
 if ~isempty(found)
-    tf = found && exist("labclient.DB", "class") == 8;
+    tf = found;
     why = reason;
-    if ~tf && why == ""
-        why = "The lab database client is not available.";
-    end
     return
 end
 
@@ -62,31 +56,19 @@ tf = false;
 why = "";
 
 try
-    if exist("labclient.DB", "class") ~= 8 || exist("labclient.Api", "class") ~= 8
-        % not on the path (or an older copy is): the first candidate that has +labclient with the interface class
-        for c = celldb.clientCandidates()
-            if strlength(c) > 0 && isfolder(fullfile(c, "+labclient"))
-                addpath(char(c));
-                if exist("labclient.DB", "class") == 8 && exist("labclient.Api", "class") == 8
-                    break
-                end
-            end
-        end
+    folder = opts.Folder;
+    if folder == ""
+        folder = fullfile(fileparts(fileparts(fileparts(mfilename("fullpath")))), "external", "CarasLabDB-client");
     end
-    if exist("labclient.DB", "class") ~= 8
-        why = "The lab database client is not installed: clone https://github.com/dstolz/CarasLabDB beside " + ...
-            "this checkout (looked in " + strjoin(celldb.clientCandidates(), ", ") + "), or set " + ...
-            "CARASLABDB_DIR to a checkout of it, and restart MATLAB.";
-    elseif exist("labclient.Api", "class") ~= 8
-        why = "The lab database client on the MATLAB path is too old (it has no interface version): " + ...
-            "update the CarasLabDB checkout (git pull).";
-    else
-        [ok, msg] = labclient.Api.atLeast(3);
-        if ok
-            tf = true;
-        else
-            why = "The lab database client is too old. " + string(msg);
+    if isfile(fullfile(folder, "useLabClient.m"))
+        addpath(folder);                      % never genpath: useLabClient puts the right folder on the path
+        [tf, why] = useLabClient(10);
+        why = string(why);
+        if tf
+            labclient.Sync.registerTool(celldb.toolName());
         end
+    else
+        why = "The lab database client is missing: run git submodule update --init.";
     end
 catch ME
     tf = false;

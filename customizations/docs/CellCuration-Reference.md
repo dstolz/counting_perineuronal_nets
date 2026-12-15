@@ -253,7 +253,7 @@ fit, a refused reconcile. A missing snapshot with history throws
 | `subjectInfo`, `refreshSubjects` | What the database last said about subjects (the client's cache, never the network); ask the database now (bounded by a time budget; the only call here that waits for the server, and only on a person's click) |
 | `listen` | Call a function when the database's state or the outbox changes (the Dataset Manager's Database column follows it) |
 | `parseSectionName` | The lab's section-name convention (`SUBJ-ID-<n>…`) |
-| `codeVersion`, `clientCandidates`, `suspend` | Git commit (`-dirty`); where to look for CarasLabDB; pause sending during a batch |
+| `codeVersion`, `toolName`, `suspend` | Git commit (`-dirty`); the name this program records under (`counting_perineuronal_nets`); pause sending during a batch |
 | `private/` | `absolutePath, fileSnapshot, newId, queueRecord, sha256File, timeText, writeTextAtomic` |
 
 ### Manifest integration
@@ -391,9 +391,11 @@ else's run is in progress: one MATLAB on the hidden desktop at a time.
 
 ## 7. The lab database record (CarasLabDB)
 
-Offline-first. The shared client is the `+labclient` package of a CarasLabDB
-checkout (found via `CARASLABDB_DIR`, else a `CarasLabDB` folder beside this
-repository; `labclient.Api.atLeast(3)` required). **Rule: nothing CellCurator
+Offline-first. The shared client is the `+labclient` package of the submodule
+`external/CarasLabDB-client`, loaded by `celldb.available` through `useLabClient(10)`
+(never `genpath`); the program's tool name in the client is `counting_perineuronal_nets`
+(`celldb.toolName`), and its outbox is that tool's. It needs MATLAB R2024b and the
+Database Toolbox; without them or without the submodule the lamp says why. **Rule: nothing CellCurator
 computes or writes depends on it; outputs are byte-identical with the client
 absent, disabled, unreachable or connected (tested by `tCelldbInvariance`).**
 
@@ -431,8 +433,7 @@ the scanned folder). All of that reads files on this computer; only Check subjec
 asks the server.
 
 **Tags and variables.** `celldb.refreshSubjects` also reads each subject's current
-tags and variable values (the client's `labclient.SubjectCache`, interface version
-4; an older client keeps recording and only shows none: `+celldb/private/factsUsable`).
+tags and variable values (the client's `labclient.SubjectCache`).
 Every window reads them from the cache: `celldb.subjectTags` and
 `celldb.subjectVariables` (long tables), `celldb.subjectInfo` (`tags`, `variables`
 in a few words), `celldb.subjectFactors` (one column per tag namespace, bare tag
@@ -444,7 +445,7 @@ Cell Discovery the **Subject tags** filter of its file list, Cell Analysis
 **Check subjects**, **Use by tags** and the `Tag:` / `Variable:` entries of its
 menus, and Cell Curator the **Subject...** button, which shows them only on
 request so that review stays blind to the animal's group. This app only reads
-tags and variables; they are written in CarasLabDB's own window. Tests:
+tags and variables; they are written in the lab database's own window. Tests:
 `tCelldbFacts` (and its `seed` for the fake server), `tAnalysisDatabase`,
 `tManagerDatabase`, `tDiscoveryGui`, `tCuratorDatabase`. A record is held, not lost, when its subject is unknown or its
 folder is outside the storage roots mapped here: the note says which, and the

@@ -181,7 +181,7 @@ window says what is missing.
 | Database column | Meaning |
 | --- | --- |
 | *(empty)* | no record: no source of the dataset is marked complete |
-| **kept here** | a record is beside the files and not in this computer's outbox: the database was turned off here, the client is not installed, or the record was made on another computer |
+| **kept here** | a record is beside the files and not in this computer's outbox: the database was turned off here, the client is missing, or the record was made on another computer |
 | **waiting** | in the outbox, sent when the server answers |
 | **sent** | sent to the lab database from this computer |
 | **needs you** / **refused** | waits for a person, or was refused: the source's row says why, and the Database window lets you fix it |

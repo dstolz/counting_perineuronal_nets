@@ -39,7 +39,7 @@ if strlength(expr) == 0
 end
 
 try
-    [ok, why] = factsUsable();
+    [ok, why] = celldb.available();
     if ~ok
         keep(:) = false;
         note = "The tag filter shows nothing: " + why;
